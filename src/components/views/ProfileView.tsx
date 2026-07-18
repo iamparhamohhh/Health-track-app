@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { motion, AnimatePresence } from 'motion/react';
-import { UserCircle, User, Calendar, Activity, HeartPulse, CheckCircle2 } from 'lucide-react';
-import { fetchWithAuth } from '../../lib/api';
-import { cn } from '../../lib/utils';
+import { UserCircle, User, Calendar, Activity, HeartPulse, CheckCircle2, Scale } from 'lucide-react';
+import { fetchWithAuth, logWeight } from '../../lib/api';
+import { buildProfilePayload } from '../../lib/dates';
+import { notifyHealthDataUpdated } from '../../lib/events';
 
 export default function ProfileView() {
   const [isLoading, setIsLoading] = useState(true);
@@ -16,19 +17,29 @@ export default function ProfileView() {
     birth_date: '',
     gender: 'other',
     height_cm: '',
+    weight_kg: '',
     activity_level: 'sedentary',
   });
 
   useEffect(() => {
     async function loadProfile() {
       try {
-        const res = await fetchWithAuth('/profile/');
+        const [res, summary] = await Promise.all([
+          fetchWithAuth('/profile/'),
+          fetchWithAuth('/dashboard/summary').catch(() => null),
+        ]);
         if (res?.profile) {
+          const latestWeight = summary?.latest_weight?.weight_kg;
           setFormData({
             full_name: res.profile.full_name || '',
             birth_date: res.profile.birth_date || '',
             gender: res.profile.gender || 'other',
             height_cm: res.profile.height_cm ? String(res.profile.height_cm) : '',
+            weight_kg: latestWeight
+              ? String(latestWeight)
+              : res.profile.initial_weight_kg
+                ? String(res.profile.initial_weight_kg)
+                : '',
             activity_level: res.profile.activity_level || 'sedentary',
           });
         }
@@ -46,13 +57,18 @@ export default function ProfileView() {
     setErrorMsg("");
     
     try {
-      const payload: any = { ...formData };
-      if (payload.height_cm) payload.height_cm = Number(payload.height_cm);
+      const payload = buildProfilePayload(formData);
       
       await fetchWithAuth('/profile/', {
         method: 'PUT',
         body: JSON.stringify(payload)
       });
+
+      if (formData.weight_kg) {
+        await logWeight(Number(formData.weight_kg));
+      }
+
+      notifyHealthDataUpdated();
       
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 2500);
@@ -175,6 +191,23 @@ export default function ProfileView() {
                 />
               </div>
             </div>
+          </div>
+
+          <div className="space-y-2 text-left">
+            <label className="text-xs font-semibold tracking-wide text-slate-700 uppercase ml-1">Current Weight (kg)</label>
+            <div className="relative">
+              <Scale className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <input 
+                type="number" 
+                min="20" max="500"
+                step="0.1"
+                value={formData.weight_kg}
+                onChange={(e) => setFormData(p => ({ ...p, weight_kg: e.target.value }))}
+                placeholder="70" 
+                className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-5 py-4 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/30 transition-all shadow-[var(--shadow-soft-inner)]"
+              />
+            </div>
+            <p className="text-xs text-slate-400 ml-1">Saved as today&apos;s weight reading on the dashboard.</p>
           </div>
 
           <div className="space-y-2 text-left">

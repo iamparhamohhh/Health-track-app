@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { motion, AnimatePresence } from 'motion/react';
-import { UserCircle, ArrowRight, User, Calendar, Activity, HeartPulse } from 'lucide-react';
-import { fetchWithAuth } from '../../lib/api';
+import { UserCircle, ArrowRight, User, Calendar, Activity, HeartPulse, Scale } from 'lucide-react';
+import { fetchWithAuth, logWeight } from '../../lib/api';
+import { buildProfilePayload } from '../../lib/dates';
+import { notifyHealthDataUpdated } from '../../lib/events';
 
 interface OnboardingViewProps {
   onComplete: () => void;
@@ -17,6 +19,7 @@ export default function OnboardingView({ onComplete }: OnboardingViewProps) {
     birth_date: '',
     gender: 'other',
     height_cm: '',
+    weight_kg: '',
     activity_level: 'sedentary',
   });
 
@@ -26,14 +29,18 @@ export default function OnboardingView({ onComplete }: OnboardingViewProps) {
     setErrorMsg("");
     
     try {
-      const payload: any = { ...formData };
-      if (payload.height_cm) payload.height_cm = Number(payload.height_cm);
+      const payload = buildProfilePayload(formData);
       
       await fetchWithAuth('/profile/', {
         method: 'PUT',
         body: JSON.stringify(payload)
       });
-      
+
+      if (formData.weight_kg) {
+        await logWeight(Number(formData.weight_kg));
+      }
+
+      notifyHealthDataUpdated();
       onComplete();
 
     } catch (err: any) {
@@ -141,6 +148,23 @@ export default function OnboardingView({ onComplete }: OnboardingViewProps) {
                   value={formData.height_cm}
                   onChange={(e) => setFormData(p => ({ ...p, height_cm: e.target.value }))}
                   placeholder="175" 
+                  className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-5 py-4 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/30 transition-all shadow-[var(--shadow-soft-inner)]"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2 text-left">
+              <label className="text-xs font-semibold tracking-wide text-slate-700 uppercase ml-1">Weight (kg)</label>
+              <div className="relative">
+                <Scale className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                <input 
+                  type="number" 
+                  required
+                  min="20" max="500"
+                  step="0.1"
+                  value={formData.weight_kg}
+                  onChange={(e) => setFormData(p => ({ ...p, weight_kg: e.target.value }))}
+                  placeholder="70" 
                   className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-5 py-4 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/30 transition-all shadow-[var(--shadow-soft-inner)]"
                 />
               </div>
